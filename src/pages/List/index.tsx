@@ -27,23 +27,34 @@ export function OptimizedSupplierList() {
     name: 'suppliers',
   })
 
-  // 🔎 estado para filtro
   const [search, setSearch] = useState('')
 
-  const filteredFields = useMemo(() => {
-    if (!search.trim()) return fields
+  const filteredSuppliers = useMemo(() => {
+    if (!search.trim()) {
+      return fields.map((field, originalIndex) => ({
+        ...field,
+        originalIndex,
+      }))
+    }
 
-    return fields.filter((sup) =>
-      sup.name.toLowerCase().includes(search.toLowerCase()),
-    )
+    return fields
+      .map((field, originalIndex) => ({
+        ...field,
+        originalIndex,
+      }))
+      .filter((supplier) => {
+        const supplierNameMatch = supplier.name
+          .toLowerCase()
+          .includes(search.toLowerCase())
+
+        const representativeMatch = supplier.representatives.some((rep) =>
+          rep.name.toLowerCase().includes(search.toLowerCase()),
+        )
+
+        return supplierNameMatch || representativeMatch
+      })
   }, [fields, search])
 
-  const filteredFieldsWithIndex = filteredFields.map((sup) => {
-    const supplierIndex = fields.findIndex((f) => f.id === sup.id)
-    return { ...sup, supplierIndex }
-  })
-
-  // componente separado que só observa os checked (não força re-render do pai)
   function AllToggle() {
     const names = fields.map(
       (_, supplierIndex) => `suppliers.${supplierIndex}.checked` as const,
@@ -53,16 +64,18 @@ export function OptimizedSupplierList() {
       name: names,
       defaultValue: { suppliers: [] },
     })
-    const all = checkedList.length ? checkedList.every(Boolean) : false
+
+    const allChecked = checkedList.length > 0 && checkedList.every(Boolean)
+    const someChecked = checkedList.some(Boolean)
 
     return (
       <FormControlLabel
         label="Select All"
         control={
           <Checkbox
-            checked={all}
+            checked={allChecked}
+            indeterminate={someChecked && !allChecked}
             onChange={(e) => {
-              console.time('toggleAll')
               const checked = e.target.checked
               const currentSuppliers = getValues('suppliers') ?? []
               const newStructure = currentSuppliers.map((supplier) => ({
@@ -76,7 +89,6 @@ export function OptimizedSupplierList() {
                 ),
               }))
               replace(newStructure)
-              console.timeEnd('toggleAll')
             }}
           />
         }
@@ -86,18 +98,17 @@ export function OptimizedSupplierList() {
 
   function onSubmit(data: FormData) {
     const filtered = data.suppliers.filter((sup) => sup.checked === true)
-
-    console.log(filtered)
-    console.log(filtered.length)
+    console.log('Suppliers selecionados:', filtered)
+    console.log('Total:', filtered.length)
   }
 
-  // Virtualizer só para os suppliers
   const parentRef = useRef<HTMLDivElement>(null)
   const rowVirtualizer = useVirtualizer({
-    count: filteredFields.length,
+    count: filteredSuppliers.length,
     getScrollElement: () => parentRef.current,
     estimateSize: () => 120,
-    measureElement: (el) => el.getBoundingClientRect().height,
+    overscan: 5,
+    getItemKey: (index) => filteredSuppliers[index]?.id || index,
   })
 
   return (
@@ -108,29 +119,36 @@ export function OptimizedSupplierList() {
           label="Search suppliers & representatives"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          fullWidth
+          sx={{ mb: 2 }}
         />
 
         <AllToggle />
 
         <OverflowContainer ref={parentRef}>
           <TotalSizeVirtualizerContainer
-            sx={{ height: rowVirtualizer.getTotalSize() }}
+            sx={{
+              height: rowVirtualizer.getTotalSize(),
+            }}
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-              const { supplierIndex } =
-                filteredFieldsWithIndex[virtualRow.index]
-              const supplier = fields[supplierIndex]
+              const supplier = filteredSuppliers[virtualRow.index]
+
+              if (!supplier) return null
 
               return (
                 <VirtualizerStartContainer
                   key={supplier.id}
                   ref={rowVirtualizer.measureElement}
-                  data-index={supplierIndex}
-                  sx={{ transform: `translateY(${virtualRow.start}px)` }}
+                  data-index={virtualRow.index}
+                  sx={{
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
                 >
                   <SupplierItem
-                    supplierIndex={supplierIndex}
+                    supplierIndex={supplier.originalIndex}
                     supplierId={supplier.id}
+                    searchTerm={search}
                   />
                 </VirtualizerStartContainer>
               )
