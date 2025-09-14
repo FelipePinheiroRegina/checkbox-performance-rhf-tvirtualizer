@@ -1,106 +1,87 @@
-import { useCallback } from 'react'
-import { useForm, useFieldArray, FormProvider } from 'react-hook-form'
+import { useForm, useFieldArray, FormProvider, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import SupplierItem from './components/Supplier'
 import { suppliersMock } from '@/utils/mock'
 import { formSchema, type FormData } from './zodSchemas'
 import { ListContainer, OverflowContainer } from './styles'
 import { Checkbox, FormControlLabel } from '@mui/material'
+import { useVirtualizer } from '@tanstack/react-virtual'
 
 export function OptimizedSupplierList() {
-  const form = useForm<FormData>({
+  const methods = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: { suppliers: suppliersMock },
     mode: 'onChange',
   })
 
-  const { control, watch, setValue } = form
+  const { control, getValues } = methods
+
   const { fields, replace } = useFieldArray({
     control,
     name: 'suppliers',
   })
 
-  const suppliers = watch('suppliers')
-  const allChecked = suppliers.every((supplier) => supplier.checked)
-
-  const handleToggleAll = (checked: boolean) => {
-    const newStructure = suppliers.map((sup) => {
-      return {
-        ...sup,
-        checked,
-        representatives: sup.representatives.map((rep) => {
-          return {
-            ...rep,
-            checked,
-          }
-        }),
-      }
+  // componente separado que só observa os checked (não força re-render do pai)
+  function AllToggle() {
+    const names = fields.map(
+      (_, supplierIndex) => `suppliers.${supplierIndex}.checked` as const,
+    )
+    const checkedList: boolean[] = useWatch({
+      control,
+      name: names,
+      defaultValue: { suppliers: [] },
     })
+    const all = checkedList.length ? checkedList.every(Boolean) : false
 
-    replace(newStructure)
+    return (
+      <FormControlLabel
+        label="Select All"
+        control={
+          <Checkbox
+            checked={all}
+            onChange={(e) => {
+              console.time('toggleAll')
+              const checked = e.target.checked
+              const currentSuppliers = getValues('suppliers') ?? []
+              const newStructure = currentSuppliers.map((supplier) => ({
+                ...supplier,
+                checked,
+                representatives: supplier.representatives.map(
+                  (representative) => ({
+                    ...representative,
+                    checked,
+                  }),
+                ),
+              }))
+              replace(newStructure)
+              console.timeEnd('toggleAll')
+            }}
+          />
+        }
+      />
+    )
   }
 
-  const handleToggleSupplier = useCallback(
-    (supplierIndex: number, checked: boolean) => {
-      const supplier = suppliers[supplierIndex]
-
-      setValue(`suppliers.${supplierIndex}.checked`, checked)
-
-      supplier.representatives.forEach((_, repIndex) => {
-        setValue(
-          `suppliers.${supplierIndex}.representatives.${repIndex}.checked`,
-          checked,
-        )
-      })
-    },
-    [setValue, suppliers],
-  )
-
-  const handleToggleRepresentative = useCallback(
-    (supplierIndex: number, repIndex: number, checked: boolean) => {
-      console.log('supplier', supplierIndex)
-      console.log('representative', repIndex)
-
-      // Atualiza o representante
-      setValue(
-        `suppliers.${supplierIndex}.representatives.${repIndex}.checked`,
-        checked,
-      )
-
-      // Atualiza o pai usando o estado do watch
-      const supplier = suppliers[supplierIndex]
-      const allRepsChecked = supplier.representatives.every((rep, idx) =>
-        idx === repIndex ? checked : rep.checked,
-      )
-
-      setValue(`suppliers.${supplierIndex}.checked`, allRepsChecked)
-    },
-    [setValue, suppliers],
-  )
+  // Virtualizer só para os suppliers
+  const parentRef = useRef<HTMLDivElement>(null)
+  const rowVirtualizer = useVirtualizer({
+    count: fields.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 120, // altura média de cada supplier + reps
+    overscan: 5,
+  })
 
   return (
-    <FormProvider {...form}>
+    <FormProvider {...methods}>
       <ListContainer>
-        <FormControlLabel
-          label="Select All"
-          control={
-            <Checkbox
-              checked={allChecked}
-              onChange={(e) => handleToggleAll(e.target.checked)}
-            />
-          }
-        />
+        <AllToggle />
 
         <OverflowContainer>
           {fields.map((supplier, index) => (
             <SupplierItem
               key={supplier.id}
               supplierIndex={index}
-              name={suppliers[index].name}
-              representatives={suppliers[index].representatives}
-              checked={suppliers[index].checked}
-              onToggleSupplier={handleToggleSupplier}
-              onToggleRepresentative={handleToggleRepresentative}
+              supplierId={supplier.id}
             />
           ))}
         </OverflowContainer>

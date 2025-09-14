@@ -1,34 +1,51 @@
-import { useCallback } from 'react'
+import { memo } from 'react'
+import { Controller, useFormContext, useWatch } from 'react-hook-form'
 import { Checkbox, FormControlLabel } from '@mui/material'
+import type { FormData } from '../zodSchemas'
 
-interface RepresentativeItemProps {
+interface Props {
   supplierIndex: number
   representativeIndex: number
-  name: string
-  checked: boolean
-  onToggle: (supplierIndex: number, repIndex: number, checked: boolean) => void
 }
 
-export default function RepresentativeItem({
-  supplierIndex,
-  representativeIndex,
-  name,
-  checked,
-  onToggle,
-}: RepresentativeItemProps) {
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      onToggle(supplierIndex, representativeIndex, e.target.checked)
-    },
-    [supplierIndex, representativeIndex, onToggle],
-  )
+function RepresentativeItem({ supplierIndex, representativeIndex }: Props) {
+  const { control, getValues, setValue } = useFormContext<FormData>()
+
+  const name = useWatch({
+    control,
+    name: `suppliers.${supplierIndex}.representatives.${representativeIndex}.name`,
+  })
 
   return (
-    <FormControlLabel
-      label={name}
-      control={<Checkbox checked={checked} onChange={handleChange} />}
+    <Controller
+      control={control}
+      name={`suppliers.${supplierIndex}.representatives.${representativeIndex}.checked`}
+      render={({ field }) => (
+        <FormControlLabel
+          label={name}
+          control={
+            <Checkbox
+              checked={!!field.value}
+              onChange={(e) => {
+                const checked = e.target.checked
+                field.onChange(checked)
+
+                const supplier = getValues('suppliers')[supplierIndex]
+                const newReps = supplier.representatives.map((r, idx) =>
+                  idx === representativeIndex ? { ...r, checked } : r,
+                )
+
+                // atualiza só as representatives e o checked do supplier
+                setValue(`suppliers.${supplierIndex}.representatives`, newReps)
+                const allRepsChecked = newReps.every((r) => r.checked)
+                setValue(`suppliers.${supplierIndex}.checked`, allRepsChecked)
+              }}
+            />
+          }
+        />
+      )}
     />
   )
 }
 
-RepresentativeItem.displayName = 'RepresentativeItem'
+export default memo(RepresentativeItem)

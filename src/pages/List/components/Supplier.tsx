@@ -1,61 +1,83 @@
 import { memo, useCallback } from 'react'
+import {
+  useFormContext,
+  Controller,
+  useFieldArray,
+  useWatch,
+} from 'react-hook-form'
 import RepresentativeItem from './Representative'
 import { Card } from '../styles'
-import { Box, Checkbox, FormControlLabel } from '@mui/material'
-import type { Representative } from '../zodSchemas'
+import { Checkbox, FormControlLabel } from '@mui/material'
+import type { FormData } from '../zodSchemas'
 
-interface SupplierItemProps {
+interface Props {
   supplierIndex: number
-  name: string
-  checked: boolean
-  representatives: Representative[]
-  onToggleSupplier: (index: number, checked: boolean) => void
-  onToggleRepresentative: (
-    supplierIndex: number,
-    repIndex: number,
-    checked: boolean,
-  ) => void
+  supplierId: number | string
 }
 
-function SupplierItem({
-  supplierIndex,
-  name,
-  checked,
-  representatives,
-  onToggleSupplier,
-  onToggleRepresentative,
-}: SupplierItemProps) {
-  console.log(supplierIndex)
-  const handleSupplierChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      onToggleSupplier(supplierIndex, e.target.checked)
+function SupplierItem({ supplierIndex }: Props) {
+  const { control, getValues, setValue } = useFormContext<FormData>()
+
+  // pega nome e checked localmente (só este SupplierItem re-renderizará quando mudar)
+  const name = useWatch({ control, name: `suppliers.${supplierIndex}.name` })
+  // Controller abaixo também re-renderiza apenas o campo checked
+
+  // nested field array para reps — fornece keys estáveis
+  const { fields: repFields } = useFieldArray({
+    control,
+    name: `suppliers.${supplierIndex}.representatives`,
+  })
+
+  const handleSupplierToggle = useCallback(
+    (checked: boolean) => {
+      // atualize somente esse supplier (construa novo supplier)
+      const supplier = getValues('suppliers')[supplierIndex]
+      const newSupplier = {
+        ...supplier,
+        checked,
+        representatives: supplier.representatives.map((r) => ({
+          ...r,
+          checked,
+        })),
+      }
+      // atualiza o supplier inteiro em um único setValue
+      setValue(`suppliers.${supplierIndex}`, newSupplier)
     },
-    [supplierIndex, onToggleSupplier],
+    [getValues, setValue, supplierIndex],
   )
 
   return (
-    <Box>
-      <FormControlLabel
-        label={name}
-        control={<Checkbox checked={checked} onChange={handleSupplierChange} />}
+    <>
+      <Controller
+        control={control}
+        name={`suppliers.${supplierIndex}.checked`}
+        render={({ field }) => (
+          <FormControlLabel
+            label={name}
+            control={
+              <Checkbox
+                checked={!!field.value}
+                onChange={(e) => {
+                  field.onChange(e.target.checked) // atualiza o próprio campo
+                  handleSupplierToggle(e.target.checked) // lógica de marcar todos reps do supplier
+                }}
+              />
+            }
+          />
+        )}
       />
 
       <Card>
-        {representatives.map((rep, repIndex) => (
+        {repFields.map((rep, repIndex) => (
           <RepresentativeItem
             key={rep.id}
             supplierIndex={supplierIndex}
             representativeIndex={repIndex}
-            checked={rep.checked}
-            name={rep.name}
-            onToggle={onToggleRepresentative}
           />
         ))}
       </Card>
-    </Box>
+    </>
   )
 }
-
-SupplierItem.displayName = 'SupplierItem'
 
 export default memo(SupplierItem)
