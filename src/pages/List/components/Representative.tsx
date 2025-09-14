@@ -37,7 +37,7 @@ function RepresentativeItem({ supplierIndex, representativeIndex }: Props) {
 
                 // atualiza só as representatives e o checked do supplier
                 setValue(`suppliers.${supplierIndex}.representatives`, newReps)
-                const allRepsChecked = newReps.every((r) => r.checked)
+                const allRepsChecked = newReps.some((r) => r.checked)
                 setValue(`suppliers.${supplierIndex}.checked`, allRepsChecked)
               }}
             />

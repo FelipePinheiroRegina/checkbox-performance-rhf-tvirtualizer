@@ -8,7 +8,7 @@ export const suppliersMock = Array.from({ length: 50 }, () => {
       id: faker.number.int({ min: 0, max: 10_000_000 }),
       name: faker.company.name(),
       checked: true,
-      isWithoutConditionPayment: faker.datatype.boolean(),
+      isWithoutPaymentCondition: faker.datatype.boolean(),
     }
   })
 

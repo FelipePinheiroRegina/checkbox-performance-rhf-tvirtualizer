@@ -17,7 +17,6 @@ interface Props {
 
 function SupplierItem({ supplierIndex }: Props) {
   const { control, getValues, setValue } = useFormContext<FormData>()
-
   // pega nome e checked localmente (só este SupplierItem re-renderizará quando mudar)
   const name = useWatch({ control, name: `suppliers.${supplierIndex}.name` })
   // Controller abaixo também re-renderiza apenas o campo checked
